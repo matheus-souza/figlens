@@ -946,8 +946,15 @@ fn dispatch(args: Vec<String>, out: &mut String) -> Result<(), Box<dyn Error>> {
     // Read before decoding, so a bundle's `source.sha256` names the bytes this tree came from.
     let decoded = figlens::search::stamp(&path).ok();
     let mut doc = Document::open(&path).map_err(|e| contract::source(file, e))?;
-    let message = doc.take_message()?;
-    let tree = Tree::new(&message);
+    let (message, source);
+    let tree = if command == "nodes" {
+        // Decodes only what the requested nodes read; see the `node-index` topic.
+        source = doc.lazy_nodes()?;
+        Tree::lazy(&source)
+    } else {
+        message = doc.take_message()?;
+        Tree::new(&message)
+    };
     match command {
         "bundle" if args.get(2).map(String::as_str) == Some("--frames") => {
             batch(&tree, &path, decoded, &args[2..])?;

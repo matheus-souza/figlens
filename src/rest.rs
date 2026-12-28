@@ -190,7 +190,7 @@ fn build(
     let mut styles: HashMap<String, Vec<String>> = HashMap::new();
     let mut dev_status = HashMap::new();
     let mut categories = HashMap::new();
-    for (id, node) in tree.nodes.decode_all() {
+    for (id, node) in tree.nodes.file_wide() {
         if let (Some(_), Some(key)) = (node.get("styleType"), node.get("key")) {
             styles
                 .entry(key.as_string().to_owned())
@@ -401,16 +401,11 @@ pub(crate) fn variables(tree: &Tree) -> Vars {
     let mut out = Vars::new();
     for canvas in tree.children.get("0:0").into_iter().flatten() {
         for id in tree.children.get(canvas).into_iter().flatten() {
-            let node = tree.nodes[id];
-            let kind = node.get("type").map(to_json);
-            if !kind
-                .as_ref()
-                .and_then(Json::as_str)
-                .is_some_and(|t| t.starts_with("VARIABLE"))
-            {
+            let kind = tree.nodes.kind(id);
+            if !kind.is_some_and(|t| t.starts_with("VARIABLE")) {
                 continue;
             }
-            let node = to_json(node);
+            let node = to_json(tree.nodes[id]);
             if let Some(key) = node["key"].as_str() {
                 out.entry(key.to_owned()).or_default().push(node.clone());
             }

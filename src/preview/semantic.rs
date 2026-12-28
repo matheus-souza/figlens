@@ -144,7 +144,7 @@ fn build(
     Ok(())
 }
 
-impl Revision<'_> {
+impl Revision<'_, '_> {
     /// The scope a semantic route names for `revision`: a stored layer of this revision, never
     /// widened.
     fn indexed_scope(&self, revision: &str, scope: Option<&str>) -> Result<String> {
