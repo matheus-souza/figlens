@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.8](https://github.com/runkids/figlens/compare/v0.14.7...v0.14.8) (2026-12-28)
+
+
+### Bug Fixes
+
+* **nodes:** report the sizing of grid children on the right axis ([#274](https://github.com/runkids/figlens/issues/274)) ([be3009b](https://github.com/runkids/figlens/commit/be3009be9f348d94f6e53eb0d6400476ca694f93))
+
 ## [0.14.7](https://github.com/runkids/figlens/compare/v0.14.6...v0.14.7) (2026-11-25)
 
 
