@@ -431,9 +431,9 @@ mod tests {
             HashMap::from([("type", K::Enum("NodeType", "FRAME"))]),
         );
         let tree = Tree {
-            nodes: HashMap::from([("1:1".into(), &node)]),
+            nodes: HashMap::from([("1:1".into(), &node)]).into(),
             children: HashMap::new(),
-            blobs: Vec::new(),
+            blobs: Vec::new().into(),
         };
         let original = crate::rest::nodes(&tree, "1:1");
         for field in [
@@ -462,9 +462,9 @@ mod tests {
     #[test]
     fn missing_oracle_document_reports_an_error_without_canvas_diffs() {
         let tree = Tree {
-            nodes: HashMap::new(),
+            nodes: HashMap::new().into(),
             children: HashMap::new(),
-            blobs: Vec::new(),
+            blobs: Vec::new().into(),
         };
         let report = compare(&tree, &serde_json::json!({}), "1:2").unwrap();
         assert!(!report.is_clean());

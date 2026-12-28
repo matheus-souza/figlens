@@ -368,12 +368,13 @@ mod tests {
                 ("0:1".into(), &page),
                 ("1:1".into(), &set),
                 ("1:2".into(), &variable),
-            ]),
+            ])
+            .into(),
             children: HashMap::from([
                 ("0:0".into(), vec!["0:1".into()]),
                 ("0:1".into(), vec!["1:1".into(), "1:2".into()]),
             ]),
-            blobs: Vec::new(),
+            blobs: Vec::new().into(),
         };
         let id = "VariableCollectionId:sk/9:9";
         assert_eq!(variables(&tree, None)["collections"], json!([]));

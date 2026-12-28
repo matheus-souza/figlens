@@ -68,7 +68,7 @@ fn exported_definition_ids_are_disjoint_and_repeatable() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let images = |_: &str| None;
     let export = |id: &str| {
@@ -143,7 +143,7 @@ fn diagnostics_preserve_drawn_stroke_warnings_and_other_sources() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: vec![&blob],
+        blobs: vec![&blob].into(),
     };
     for geometry in [false, true] {
         // The third case: per-side weights with a zero strokeWeight, which count as stroked.
@@ -190,7 +190,7 @@ fn diagnostics_name_vector_layers_without_stored_outlines() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let mut node = serde_json::json!({"id":"1:1","type":"VECTOR","strokeWeight":1,"_r":{
         "fillPaints":[{"type":"SOLID"}],"strokePaints":[{"type":"SOLID"}],"strokeWeight":1
@@ -223,7 +223,7 @@ fn diagnostics_report_only_active_paint_fallbacks() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let mut node = serde_json::json!({"id":"1:1", "type":"RECTANGLE", "_r": {
         "fillPaints": [
@@ -316,9 +316,10 @@ fn preparation_selects_an_expanded_sublayer_and_only_loads_its_images() {
             ("2:1".into(), &main),
             ("2:2".into(), &child),
             ("2:3".into(), &sibling),
-        ]),
+        ])
+        .into(),
         children: HashMap::from([("2:1".into(), vec!["2:2".into(), "2:3".into()])]),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let dir = crate::test_support::TestDir::new();
     let path = dir.join("input.fig");
@@ -394,9 +395,9 @@ fn prepared_page_export_draws_backdrop_across_the_child_union() {
         .collect(),
     );
     let tree = Tree {
-        nodes: HashMap::from([("page".into(), &page)]),
+        nodes: HashMap::from([("page".into(), &page)]).into(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let prepared = Prepared {
         document: serde_json::json!({ "document": {
@@ -416,7 +417,7 @@ fn background_blur_draws_the_export_behind_the_node_blurred_and_cut_to_its_outli
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let box_ = |id: &str, x: f64, w: f64, effects: Json| {
         serde_json::json!({"id": id, "type": "RECTANGLE", "_r": {
@@ -450,7 +451,7 @@ fn backdrops_leave_out_earlier_blurs_and_stop_at_the_blur_cap() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let chip = |i: usize| {
         serde_json::json!({"id": format!("1:{}", i + 2), "type": "RECTANGLE", "_r": {
@@ -488,7 +489,7 @@ fn background_blurs_the_renderer_leaves_out_are_reported_as_skipped() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let mut node = serde_json::json!({"id": "1:1", "type": "RECTANGLE", "_r": {"effects": [
         {"type": "BACKGROUND_BLUR", "radius": 4}, {"type": "BACKGROUND_BLUR", "radius": 8},
@@ -509,7 +510,7 @@ fn background_blur_replaces_a_translucent_backdrop_instead_of_covering_it() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let rect = |id: &str, g: f64, effects: Json| {
         serde_json::json!({"id": id, "type": "RECTANGLE", "_r": {
@@ -534,7 +535,7 @@ fn a_nested_background_blur_replaces_its_parents_blur_too() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let glass = |id: &str, kind: &str, children: Json| {
         serde_json::json!({"id": id, "type": kind, "_r": {
@@ -573,7 +574,7 @@ fn per_side_strokes_draw_with_a_zero_stroke_weight_from_geometry_or_the_box() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: vec![&blob],
+        blobs: vec![&blob].into(),
     };
     let images = |_: &str| None;
     let node = |align: &str, height: f64, bottom: f64| {
@@ -613,7 +614,7 @@ fn background_blur_continues_past_the_clipping_frame_edge() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let glass = serde_json::json!({"id": "1:2", "type": "RECTANGLE", "_r": {
         "m": [1, 0, 0, 1, 0, 0], "size": {"x": 40, "y": 10},
@@ -637,7 +638,7 @@ fn background_blur_tiles_the_backdrop_as_far_as_it_reads() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let glass = serde_json::json!({"id": "1:2", "type": "RECTANGLE", "_r": {
         "m": [1, 0, 0, 1, 0, 0], "size": {"x": 10, "y": 10},
@@ -659,7 +660,7 @@ fn cuts_for_background_blurs_stop_at_their_cap() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let rect = |i: usize, effects: Json| {
         serde_json::json!({"id": format!("1:{}", i + 2), "type": "RECTANGLE", "_r": {
@@ -687,7 +688,7 @@ fn invisible_background_blurs_neither_draw_nor_use_up_the_budget() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let rect = |i: usize, opacity: f64| {
         serde_json::json!({"id": format!("1:{}", i + 2), "type": "RECTANGLE", "opacity": opacity, "_r": {
@@ -717,7 +718,7 @@ fn mask_content_draws_no_background_blur() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let fill = serde_json::json!([{"type": "SOLID", "color": {"r": 1, "g": 0, "b": 0, "a": 1}}]);
     let rect = |id: &str, effects: Json| {
@@ -745,7 +746,7 @@ fn unknown_effect_types_are_reported_instead_of_drawn_as_blurs() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let node = serde_json::json!({"id": "1:1", "type": "RECTANGLE", "_r": {
         "m": [1, 0, 0, 1, 0, 0], "size": {"x": 10, "y": 10},
@@ -772,7 +773,7 @@ fn unknown_paint_types_are_reported_instead_of_silently_dropped() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     // A shader fill under a drawn solid, and a noise stroke drawn around the box (no stroke
     // outlines): only the shader and the noise are gaps.
@@ -808,7 +809,7 @@ fn filter_covers_the_unclipped_content_plus_three_sigma() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let images = |_: &str| None;
     let mut svg = Svg::new(&tree, &images);
@@ -834,7 +835,7 @@ fn pure_blur_skips_shadow_intermediates_without_changing_pixels() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let images = |_: &str| None;
     for kind in ["LAYER_BLUR", "FOREGROUND_BLUR"] {
@@ -889,7 +890,7 @@ fn clipped_sprite_exports_keep_the_last_image_slice() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     let mut sprite = resvg::tiny_skia::Pixmap::new(300, 100).unwrap();
     let colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]];
@@ -945,7 +946,7 @@ fn a_reused_image_is_embedded_once_per_mip_level() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     // 64x64: left half red, right half blue.
     let mut image = resvg::tiny_skia::Pixmap::new(64, 64).unwrap();
@@ -993,7 +994,7 @@ fn stretch_fills_leave_the_area_past_the_image_empty() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     // 10x20: top half red, bottom half blue.
     let mut image = resvg::tiny_skia::Pixmap::new(10, 20).unwrap();
@@ -1115,7 +1116,7 @@ fn tile_fills_repeat_the_image_at_its_natural_size_from_the_node_origin() {
     let tree = Tree {
         nodes: Default::default(),
         children: Default::default(),
-        blobs: Vec::new(),
+        blobs: Vec::new().into(),
     };
     // 20x10: left half red, right half blue.
     let mut tile = resvg::tiny_skia::Pixmap::new(20, 10).unwrap();
