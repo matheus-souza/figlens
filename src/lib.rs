@@ -39,6 +39,8 @@ pub mod workspace;
 #[cfg(test)]
 mod test_support;
 
+pub use parse::NodeEntry;
+
 const MAGIC: &[u8; 8] = b"fig-kiwi";
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 
@@ -211,6 +213,20 @@ impl Document {
     pub fn take_message(&mut self) -> Result<Value<'_>, Box<dyn Error>> {
         let message = std::mem::take(&mut self.message);
         Self::decode_message(&self.schema, &message)
+    }
+
+    /// The position and the links of every node, without decoding the message. No command uses it
+    /// yet: it is the first step of reading only a part of a file (#273).
+    pub fn node_index(&self) -> Result<Vec<NodeEntry<'_>>, Box<dyn Error>> {
+        let Some(def) = self.schema.def("Message") else {
+            return err("schema has no Message definition");
+        };
+        Ok(parse::node_index(
+            &self.schema,
+            def.index,
+            &self.message,
+            parse::VALUES,
+        )?)
     }
 
     fn decode_message<'a>(schema: &'a Schema, message: &[u8]) -> Result<Value<'a>, Box<dyn Error>> {
@@ -485,6 +501,34 @@ pub fn to_json(value: &Value) -> serde_json::Value {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn node_index_matches_the_decoded_nodes() {
+        let document = Document::open(Path::new("examples/first-success/design.fig")).unwrap();
+        let message = document.message().unwrap();
+        let Some(Value::Array(nodes)) = message.get("nodeChanges") else {
+            panic!("no nodeChanges");
+        };
+        let index = document.node_index().unwrap();
+        assert_eq!(index.len(), nodes.len());
+        let id = |guid: Option<(u32, u32)>| guid.map(|(s, l)| format!("{s}:{l}"));
+        let node_change = document.schema.def("NodeChange").unwrap().index;
+        for (entry, node) in index.iter().zip(nodes) {
+            assert_eq!(id(entry.guid), node.get("guid").and_then(guid_key));
+            let parent = node.get("parentIndex").and_then(|p| p.get("guid"));
+            assert_eq!(id(entry.parent), parent.and_then(guid_key));
+            let node_type = match node.get("type") {
+                Some(Value::Enum(_, name)) => Some(*name),
+                _ => None,
+            };
+            assert_eq!(entry.node_type, node_type);
+            assert_eq!(entry.key.as_deref(), node.get("key").map(|k| k.as_string()));
+            let bytes = &document.message[entry.bytes.clone()];
+            let alone = Value::decode(&document.schema, node_change, bytes).unwrap();
+            assert_eq!(&alone, node);
+        }
+        assert!(index.iter().any(|entry| entry.parent.is_some()));
+    }
 
     #[test]
     fn opens_normal_and_prefixed_fig_archives() {
