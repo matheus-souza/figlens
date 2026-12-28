@@ -502,6 +502,24 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    /// Decodes the bytes of one entry alone and compares its links with the entry.
+    fn decode_entry<'a>(document: &'a Document, entry: &NodeEntry) -> Value<'a> {
+        let node_change = document.schema.def("NodeChange").unwrap().index;
+        let bytes = &document.message[entry.bytes.clone()];
+        let node = Value::decode(&document.schema, node_change, bytes).unwrap();
+        let id = |guid: Option<(u32, u32)>| guid.map(|(s, l)| format!("{s}:{l}"));
+        assert_eq!(id(entry.guid), node.get("guid").and_then(guid_key));
+        let parent = node.get("parentIndex").and_then(|p| p.get("guid"));
+        assert_eq!(id(entry.parent), parent.and_then(guid_key));
+        let node_type = match node.get("type") {
+            Some(Value::Enum(_, name)) => Some(*name),
+            _ => None,
+        };
+        assert_eq!(entry.node_type, node_type);
+        assert_eq!(entry.key.as_deref(), node.get("key").map(|k| k.as_string()));
+        node
+    }
+
     #[test]
     fn node_index_matches_the_decoded_nodes() {
         let document = Document::open(Path::new("examples/first-success/design.fig")).unwrap();
@@ -511,23 +529,24 @@ mod tests {
         };
         let index = document.node_index().unwrap();
         assert_eq!(index.len(), nodes.len());
-        let id = |guid: Option<(u32, u32)>| guid.map(|(s, l)| format!("{s}:{l}"));
-        let node_change = document.schema.def("NodeChange").unwrap().index;
         for (entry, node) in index.iter().zip(nodes) {
-            assert_eq!(id(entry.guid), node.get("guid").and_then(guid_key));
-            let parent = node.get("parentIndex").and_then(|p| p.get("guid"));
-            assert_eq!(id(entry.parent), parent.and_then(guid_key));
-            let node_type = match node.get("type") {
-                Some(Value::Enum(_, name)) => Some(*name),
-                _ => None,
-            };
-            assert_eq!(entry.node_type, node_type);
-            assert_eq!(entry.key.as_deref(), node.get("key").map(|k| k.as_string()));
-            let bytes = &document.message[entry.bytes.clone()];
-            let alone = Value::decode(&document.schema, node_change, bytes).unwrap();
-            assert_eq!(&alone, node);
+            assert_eq!(&decode_entry(&document, entry), node);
         }
         assert!(index.iter().any(|entry| entry.parent.is_some()));
+    }
+
+    #[test]
+    #[ignore = "manual check of a large local file; requires FIGLENS_PROBE_FILE"]
+    fn node_index_ranges_decode_one_at_a_time() {
+        let file = std::env::var("FIGLENS_PROBE_FILE").expect("FIGLENS_PROBE_FILE");
+        let document = Document::open(Path::new(&file)).unwrap();
+        let index = document.node_index().unwrap();
+        for entry in &index {
+            decode_entry(&document, entry);
+        }
+        // Each record starts where the one before it ends, so no byte of the list is left out.
+        assert!(index.windows(2).all(|w| w[0].bytes.end == w[1].bytes.start));
+        println!("{} ranges", index.len());
     }
 
     #[test]

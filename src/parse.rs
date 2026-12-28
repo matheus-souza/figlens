@@ -265,17 +265,17 @@ pub(crate) fn node_index<'a>(
     let mut budget = Budget::new(limits.items, "decoded items");
     let bb = &mut ByteBuffer::new(bytes);
     enter(1, limits, &mut budget)?;
-    each_field(schema, root, bb, |field, bb| {
+    each_field(schema, root, bb, &mut budget, |field, bb, budget| {
         let depth = child_depth(1, limits)?;
         if field.name != "nodeChanges" {
-            return field_value(schema, field, bb, depth, limits, &mut budget);
+            return field_value(schema, field, bb, depth, limits, budget);
         }
         // A repeated field replaces the one before it, as in the decoder.
         nodes.clear();
         if !field.is_array || !has_fields(schema, field.type_id) {
-            return field_value(schema, field, bb, depth, limits, &mut budget);
+            return field_value(schema, field, bb, depth, limits, budget);
         }
-        enter(depth, limits, &mut budget)?;
+        enter(depth, limits, budget)?;
         let len = bb.read_var_uint().map_err(invalid_message)? as usize;
         budget.check(len)?;
         for _ in 0..len {
@@ -286,7 +286,7 @@ pub(crate) fn node_index<'a>(
                 bb,
                 depth,
                 limits,
-                &mut budget,
+                budget,
             )?);
         }
         Ok(())
@@ -311,7 +311,7 @@ fn node_entry<'a>(
         node_type: None,
         key: None,
     };
-    each_field(schema, type_id, bb, |field, bb| {
+    each_field(schema, type_id, bb, budget, |field, bb, budget| {
         let at = bb.index();
         field_value(
             schema,
@@ -377,7 +377,8 @@ fn each_field<'a>(
     schema: &Schema,
     type_id: i32,
     bb: &mut ByteBuffer<'a>,
-    mut visit: impl FnMut(&Field, &mut ByteBuffer<'a>) -> Result<(), FigError>,
+    budget: &mut Budget,
+    mut visit: impl FnMut(&Field, &mut ByteBuffer<'a>, &mut Budget) -> Result<(), FigError>,
 ) -> Result<(), FigError> {
     let def = usize::try_from(type_id)
         .ok()
@@ -385,7 +386,12 @@ fn each_field<'a>(
         .ok_or_else(|| invalid_message(()))?;
     match def.kind {
         DefKind::Enum => Err(invalid_message(())),
-        DefKind::Struct => def.fields.iter().try_for_each(|field| visit(field, bb)),
+        DefKind::Struct => {
+            budget.check(def.fields.len())?;
+            def.fields
+                .iter()
+                .try_for_each(|field| visit(field, bb, budget))
+        }
         DefKind::Message => loop {
             let id = bb.read_var_uint().map_err(invalid_message)?;
             if id == 0 {
@@ -396,7 +402,7 @@ fn each_field<'a>(
                 .get(&id)
                 .and_then(|index| def.fields.get(*index))
                 .ok_or_else(|| invalid_message(()))?;
-            visit(field, bb)?;
+            visit(field, bb, budget)?;
         },
     }
 }
@@ -649,6 +655,9 @@ mod tests {
             same(&bytes[..len], limits);
         }
 
+        // A declared length above the remaining items, with no elements after it.
+        same(&[2, 5], Limits { depth: 6, items: 3 });
+
         // A repeated `nodeChanges` replaces the first one, as in the decoder.
         bytes.splice(end.., [2, 1, 0, 0]);
         let nodes = node_index(&schema, 0, &bytes, limits).unwrap();
@@ -699,6 +708,26 @@ mod tests {
             check(&odd, &[1, 200, 2, 200, 3, 200, 4, 1, b'k', 0]),
             Some((None, None, None, None))
         );
+        // A node that is a struct: its fields are checked against the budget before they are read.
+        let mut odd = node_schema();
+        odd.defs[1].kind = DefKind::Struct;
+        odd.defs[1].fields = ["a", "b", "c"]
+            .map(|name| field(name, TYPE_UINT, false))
+            .into();
+        for items in 0..10 {
+            let limits = Limits { depth: 6, items };
+            for bytes in [&[2, 1][..], &[2, 1, 7, 8, 9, 0]] {
+                let index = node_index(&odd, 0, bytes, limits).map_err(|e| e.to_string());
+                let preflight = message(&odd, 0, bytes, limits).map_err(|e| e.to_string());
+                assert_eq!(index.map(drop), preflight, "{items} items, {bytes:?}");
+            }
+        }
+        // `nodeChanges` that is one message and not a list.
+        let mut odd = node_schema();
+        odd.defs[0].fields[1].is_array = false;
+        let one = [2, 1, 1, 2, 0, 0];
+        assert!(message(&odd, 0, &one, VALUES).is_ok());
+        assert!(node_index(&odd, 0, &one, VALUES).unwrap().is_empty());
         // `nodeChanges` that hold no nodes, and a message that is an enum.
         let mut odd = node_schema();
         odd.defs[0].fields[1].type_id = 4;

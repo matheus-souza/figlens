@@ -6,7 +6,7 @@ use std::error::Error;
 use std::path::Path;
 use std::time::Instant;
 
-use figlens::{Document, Tree, guid_key};
+use figlens::{Document, NodeEntry, Tree, guid_key};
 use kiwi_schema::Value;
 use serde_json::{Value as Json, json};
 
@@ -35,12 +35,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut rows = Vec::new();
     let document = stage("open", &mut rows, || Document::open(Path::new(file)))?;
     let mut nodes = Json::Null;
+    let mut index_bytes = Json::Null;
     match mode.as_str() {
         "open" => {}
         "index" => {
-            nodes = stage("index", &mut rows, || document.node_index())?
-                .len()
-                .into();
+            let index = stage("index", &mut rows, || document.node_index())?;
+            nodes = index.len().into();
+            // The peak of the process hides it: opening the file needs more.
+            let keys: usize = index
+                .iter()
+                .filter_map(|n| n.key.as_deref())
+                .map(str::len)
+                .sum();
+            index_bytes = (index.capacity() * size_of::<NodeEntry>() + keys).into();
         }
         "decode" => {
             let message = stage("preflightDecode", &mut rows, || document.message())?;
@@ -75,6 +82,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         _ => return Err("the mode is open, index, decode or check".into()),
     }
-    println!("{}", json!({"mode": mode, "nodes": nodes, "stages": rows}));
+    println!(
+        "{}",
+        json!({"mode": mode, "nodes": nodes, "indexBytes": index_bytes, "stages": rows})
+    );
     Ok(())
 }
