@@ -896,6 +896,8 @@ struct Drawn {
     /// The same drawing in order, as pieces with the blend mode of each blended layer that no
     /// node isolates; `None` without such a layer.
     parts: Option<Vec<(Option<String>, String)>>,
+    /// A container in here passed `MAX_PIECES`, so its blended layers are in one plain piece.
+    whole: bool,
 }
 
 impl Drawn {
@@ -910,6 +912,7 @@ impl Drawn {
     }
 
     fn push(&mut self, other: Drawn) {
+        self.whole |= other.whole;
         let Some(pieces) = other.parts else {
             return self.add(&other.svg);
         };
@@ -929,12 +932,15 @@ impl Drawn {
     }
 
     /// The drawing in a group with `attrs`, which isolate it: a blended layer gets a group of its
-    /// own that carries its blend mode too, so it blends with what is behind the group.
+    /// own that carries its blend mode too, so it blends with what is behind the group. Layers that
+    /// are no longer apart only blend with what shares their group, so then all of it stays in one.
     // shortcut: Figma applies a mask once to the blended result, here each piece is masked or clipped, so where pieces overlap under a partly transparent mask, or at the antialiased edge of a mask or rounded clip, what is below shows through; draw the group over a copy of its backdrop when a design needs it.
     fn within(self, attrs: &str) -> Drawn {
-        let Some(mut parts) = self.parts else {
-            let svg = format!("<g {attrs}>{}</g>", self.svg);
-            return Drawn { svg, parts: None };
+        let Some(mut parts) = self.parts.filter(|_| !self.whole) else {
+            return Drawn {
+                svg: format!("<g {attrs}>{}</g>", self.svg),
+                ..Drawn::default()
+            };
         };
         for (blend, svg) in &mut parts {
             let style = blend.as_deref().map(blend_style).unwrap_or_default();
@@ -943,6 +949,7 @@ impl Drawn {
         Drawn {
             svg: parts.iter().map(|(_, svg)| svg.as_str()).collect(),
             parts: Some(parts),
+            whole: false,
         }
     }
 }
@@ -1311,7 +1318,8 @@ impl<'t, 'a> Svg<'t, 'a> {
                     if parts.len() > 1 {
                         self.pieces = self.pieces.saturating_add(parts.len());
                         if self.pieces > MAX_PIECES {
-                            parts.clear();
+                            parts = vec![(None, std::mem::take(&mut child.svg))];
+                            child.whole = true;
                         }
                     }
                     let whole = parts.is_empty();
@@ -1387,7 +1395,7 @@ impl<'t, 'a> Svg<'t, 'a> {
         }
         let mut out = Drawn {
             svg: inner,
-            parts: None,
+            ..Drawn::default()
         };
         out.push(kids);
         out.add(&self.strokes(n));
@@ -1423,6 +1431,7 @@ impl<'t, 'a> Svg<'t, 'a> {
             let _ = write!(attrs, " filter=\"url(#{f})\"");
         }
         out.svg = format!("<g{attrs}>{}</g>\n", out.svg);
+        out.whole &= !isolates;
         out.parts = match lifted {
             Some(_) => Some(vec![(lifted, out.svg.clone())]),
             None if isolates => None,
@@ -2226,16 +2235,18 @@ const MAX_CUTS: usize = 4096;
 
 /// Most pieces an export with a background blur shares apart, counted again at each container
 /// they leave: every backdrop and cut repeats them, and resvg stops at a million nodes. Past it a
-/// container is shared whole, so a mask or clip further out isolates its blended layers.
+/// container is shared whole: a mask or clip further out isolates its blended layers, and a later
+/// blur that cuts it drops their blend.
+// shortcut: below this, many blurs over blended layers still reach resvg's limit, a third earlier than as one group (377 layers in a clip under 8 blurs, not 569); count pieces per blur when a design needs it.
 const MAX_PIECES: usize = 512;
 
-/// `body` with each `<use>` reference whose id `map` has replaced by its value, in one pass.
 /// The id `body` refers to when it is one shared reference and nothing else.
 fn lone_ref(body: &str) -> Option<&str> {
     let id = body.strip_prefix("<use href=\"#")?.strip_suffix("\"/>")?;
     (!id.contains('"')).then_some(id)
 }
 
+/// `body` with each `<use>` reference whose id `map` has replaced by its value, in one pass.
 fn swap_refs(body: &str, map: &std::collections::HashMap<String, String>) -> String {
     let mut parts = body.split("<use href=\"#");
     let mut out = parts.next().unwrap_or_default().to_string();
