@@ -6,6 +6,10 @@ Load this when changing `Document::node_index` or building a scoped decode on it
 
 `Document::node_index` walks the message under the preflight's budgets and keeps the byte range, guid, parent, type and key of each node. No command uses it yet; it is the first step of an opt-in scoped decode.
 
+## Reading nodes
+
+`Tree` gives nodes and blobs through `Nodes` and `Blobs` (`src/nodes.rs`), which hide how they are stored. Read a node with `get`, `contains_key` or `tree.nodes[id]`. `decode_all` is the only way to the value of every node: `rest::build` uses it for styles, dev statuses and annotation categories, and `search::usages::libraries` for library keys. Do not add another caller without a reason: a scoped decode would have to decode the whole file for it.
+
 ## Measurements (2026-12-28, #273)
 
 Measure with `scripts/probe-node-index.rs`, one mode for each process:
