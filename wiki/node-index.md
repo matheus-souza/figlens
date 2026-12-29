@@ -8,7 +8,7 @@ Load this when changing `Document::node_index` or building a scoped decode on it
 
 ## Reading nodes
 
-`Tree` gives nodes and blobs through `Nodes` and `Blobs` (`src/nodes.rs`), which hide how they are stored. Read a node with `get`, `contains_key` or `tree.nodes[id]`. `decode_all` is the only way to the value of every node: `rest::build` uses it for styles, dev statuses and annotation categories, and `search::usages::libraries` for library keys. Do not add another caller without a reason: a scoped decode would have to decode the whole file for it.
+`Tree` gives nodes and blobs through `Nodes` and `Blobs` (`src/nodes.rs`), which hide how they are stored. Read a node with `get`, `contains_key` or `tree.nodes[id]`. Three places read every node. `rest::build` uses `decode_all` for styles, dev statuses and annotation categories, and `search::usages::libraries` uses it for library keys. `src/clipboard.rs` walks `keys()` and reads each node with `tree.nodes[id]`, because a paste needs all its nodes. Do not add another one without a reason: a scoped decode would have to decode the whole file for it.
 
 ## Measurements (2026-12-28, #273)
 
