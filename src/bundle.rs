@@ -444,7 +444,9 @@ pub(crate) fn render_warnings(node: &Json, warnings: &mut Vec<String>) {
 
 /// The font faces visible text draws with, including only the character overrides it applies.
 pub(crate) fn fonts(document: &Json) -> Json {
-    fn visit(node: &Json, faces: &mut std::collections::BTreeMap<(String, String), Json>) {
+    // Layouts can record two weights for one family and style, so the weight is in the key.
+    type Faces = std::collections::BTreeMap<(String, String, Option<u64>), Json>;
+    fn visit(node: &Json, faces: &mut Faces) {
         if node["visible"] == false {
             return;
         }
@@ -479,12 +481,14 @@ pub(crate) fn fonts(document: &Json) -> Json {
                 ) else {
                     continue;
                 };
+                let weight = field(over, base, "fontWeight");
+                let key = weight.as_f64().map(|w| w as u64);
                 let entry = faces
-                    .entry((family.to_owned(), face.to_owned()))
+                    .entry((family.to_owned(), face.to_owned(), key))
                     .or_insert_with(|| {
                         json!({
                             "family": family, "style": face,
-                            "weight": field(over, base, "fontWeight"),
+                            "weight": weight,
                             "postScriptName": field(over, base, "fontPostScriptName"),
                             "nodeIds": [],
                         })
@@ -499,7 +503,7 @@ pub(crate) fn fonts(document: &Json) -> Json {
             visit(child, faces);
         }
     }
-    let mut faces = std::collections::BTreeMap::new();
+    let mut faces = Faces::new();
     visit(document, &mut faces);
     json!({ "faces": faces.into_values().collect::<Vec<_>>() })
 }
@@ -1173,6 +1177,24 @@ mod tests {
             ),
             (&json!("Inter"), &json!("Bold"), 1)
         );
+    }
+
+    #[test]
+    fn fonts_keep_each_weight_of_one_family_and_style() {
+        let text = |id: &str, weight: u32| {
+            json!({"id": id, "type": "TEXT", "characters": "a",
+                "style": {"fontFamily": "Book", "fontStyle": "Book", "fontWeight": weight}})
+        };
+        let document = json!({"type": "FRAME", "children": [
+            text("1:1", 400), text("1:2", 350), text("1:3", 400),
+        ]});
+        let listed: Vec<_> = fonts(&document)["faces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| format!("{} {}", f["weight"], f["nodeIds"]))
+            .collect();
+        assert_eq!(listed, [r#"350 ["1:2"]"#, r#"400 ["1:1","1:3"]"#]);
     }
 
     #[test]
