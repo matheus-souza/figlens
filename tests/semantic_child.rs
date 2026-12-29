@@ -17,7 +17,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const DIM: usize = 8;
@@ -1019,7 +1019,6 @@ fn mcp_hybrid_without_a_profile_reuses_the_text_index() {
 
 fn a_changed_model_file_is_refused_before_the_child_starts() {
     let dir = test_support::TestDir::new();
-    // Its own weights, so no warm child of an earlier test shares its profile id.
     let p = probe(&dir, "weights to change");
     std::fs::write(
         std::path::absolute(dir.join(""))
@@ -3041,16 +3040,43 @@ fn main() {
         "a_pinned_siglip_child_matches_the_in_process_model",
         a_pinned_siglip_child_matches_the_in_process_model,
     ));
-    let filter = args.iter().skip(1).find(|a| !a.starts_with('-'));
-    let mut failed = 0;
-    for (name, test) in tests {
-        if filter.is_some_and(|f| !name.contains(f.as_str())) {
-            continue;
-        }
-        let ok = std::panic::catch_unwind(test).is_ok();
-        println!("test {name} ... {}", if ok { "ok" } else { "FAILED" });
-        failed += usize::from(!ok);
+    if let [_, flag, name] = args.as_slice()
+        && flag == "__test"
+    {
+        // Tests that fail at once share stderr, so each panic says whose it is.
+        let (name, print) = (name.clone(), std::panic::take_hook());
+        let test = tests.iter().find(|(n, _)| *n == name).unwrap().1;
+        std::panic::set_hook(Box::new(move |panic| {
+            eprintln!("in test {name}:");
+            print(panic);
+        }));
+        return test();
     }
+    let filter = args.iter().skip(1).find(|a| !a.starts_with('-'));
+    tests.retain(|(name, _)| filter.is_none_or(|f| name.contains(f.as_str())));
+    // The tests keep a core busy and set environment variables, so each gets its own process and
+    // as many run at once as there are cores.
+    let (next, failed) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            scope.spawn(|| {
+                while let Some((name, _)) = tests.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let status = std::process::Command::new(&args[0])
+                        .args(["__test", name])
+                        .stdin(std::process::Stdio::null())
+                        .status()
+                        .unwrap();
+                    if status.success() {
+                        println!("test {name} ... ok");
+                    } else {
+                        println!("test {name} ... FAILED ({status})");
+                        failed.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            });
+        }
+    });
+    let failed = failed.into_inner();
     if failed > 0 {
         eprintln!("{failed} failed");
         std::process::exit(1);
