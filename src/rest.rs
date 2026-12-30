@@ -562,10 +562,7 @@ fn build_within(
     };
     // Explicit variable modes are inherited from ancestors above `root` too.
     let modes = parent_id(tree, root).map_or_else(Modes::new, |p| b.context(&p));
-    let mut document = b.node(root, None, &modes, true, None);
-    if render && document["type"] == "SECTION" {
-        document["_r"]["sectionFills"] = b.section_fills(root).into();
-    }
+    let document = b.node(root, None, &modes, true, None);
     if let Some(e) = b.over.take() {
         return Err(e);
     }
@@ -967,26 +964,6 @@ impl Builder<'_, '_> {
 
     fn release(&self, bytes: usize) {
         self.held.set(self.held.get().saturating_sub(bytes));
-    }
-
-    /// The fills of the sections that hold the stored section `id`, nearest first: `render`
-    /// draws them behind it.
-    fn section_fills(&self, id: &str) -> Vec<Json> {
-        let mut fills = Vec::new();
-        let mut at = parent_id(self.tree, id);
-        while let Some(id) = at.filter(|p| plugin_type(self.tree.nodes[p]) == "SECTION") {
-            let Some(mut k) = self.stored(&id) else {
-                break;
-            };
-            self.apply_paint_styles(&mut k, &self.context(&id));
-            let paints = k.remove("fillPaints").unwrap_or_default();
-            if !self.hold(heap_bytes(&paints)) {
-                break;
-            }
-            fills.push(paints);
-            at = parent_id(self.tree, &id);
-        }
-        fills
     }
 
     /// REST `styles`: style kind → the id of the style node (a library style's local copy).
@@ -3413,7 +3390,7 @@ mod tests {
         let main = object(vec![("symbolID", id(6))]);
         let fill = || vec![linked("styleIdForFill")];
         let changes = [
-            // Only sections are drawn behind a section.
+            // What surrounds the built section is not copied, rendered or not.
             ("1:8", node("FRAME", 0, fill())),
             (
                 "1:1",
@@ -3477,14 +3454,14 @@ mod tests {
                 .map(|e| (e.kind(), e.to_string()))
         };
         // The copies each scope takes: of the text's rows and the vector's regions only those in
-        // use, with the regions and the sections around an exported one for the renderer alone.
+        // use, with the regions for the renderer alone.
         for (root, render, copies) in [
             ("1:3", false, 3),
             ("1:4", false, 0),
             ("1:4", true, 1),
             ("1:5", false, 1),
             ("1:2", false, 5),
-            ("1:2", true, 7),
+            ("1:2", true, 6),
         ] {
             let limits = |style_copies| Limits {
                 style_copies,
@@ -3510,7 +3487,7 @@ mod tests {
             assert_eq!(error("1:10", false, limits).is_none(), fits);
         }
         // One layer's stored fields: its own, those an instance reads from its main component,
-        // and those of the section an exported one is in.
+        // and those of the layer a built one is in.
         for (root, render, layer) in [
             ("1:3", false, "1:3"),
             ("1:5", false, "1:7"),
@@ -3802,15 +3779,6 @@ mod tests {
                 ("1:2".into(), change("FRAME", vec![("unread", long())])),
                 ("1:3".into(), change("FRAME", vec![under(2)])),
                 (
-                    "1:4".into(),
-                    change("SECTION", vec![("fillPaints", paints())]),
-                ),
-                (
-                    "1:5".into(),
-                    change("SECTION", vec![under(4), ("fillPaints", paints())]),
-                ),
-                ("1:6".into(), change("SECTION", vec![under(5)])),
-                (
                     "1:20".into(),
                     change("INSTANCE", vec![("symbolData", data.clone())]),
                 ),
@@ -3867,9 +3835,6 @@ mod tests {
         with_tree(&changes(vec![]), &children(&[]), |tree| {
             // The selected layer's parent stays until the layer is finished.
             assert!(held_by(tree, "1:7", false) > 3 * SIZE);
-            // The fills of the sections around an exported one stay in its document.
-            let around = held_by(tree, "1:6", true);
-            assert!((2 * SIZE..3 * SIZE).contains(&around), "{around}");
             // Each nested instance keeps its own copy of the outer overrides, and one more is
             // refused when the most it could take does not fit.
             let limits = |held| Limits { held, ..LIMITS };
@@ -3976,9 +3941,6 @@ mod tests {
                 change("TEXT", vec![("styleIdForText", link(9))]),
             ),
             ("1:15".into(), change("SYMBOL", vec![under(13)])),
-            ("1:16".into(), change("SECTION", vec![under(17)])),
-            ("1:17".into(), change("SECTION", vec![under(18)])),
-            ("1:18".into(), change("SECTION", vec![long()])),
             ("1:19".into(), instance(20)),
             ("1:20".into(), change("SYMBOL", vec![under(21)])),
             (
@@ -4001,21 +3963,20 @@ mod tests {
         ];
         let refused = |changes: &Changes, children: &[(&str, Vec<String>)], root: &str| {
             with_tree(changes, children, |tree| {
-                let render = root == "1:16";
-                assert!(build(tree, root, render, None).is_ok(), "{root}");
+                assert!(build(tree, root, false, None).is_ok(), "{root}");
                 let limits = Limits {
                     layer: SIZE,
                     ..LIMITS
                 };
-                let e = build_within(tree, root, render, None, limits).unwrap_err();
+                let e = build_within(tree, root, false, None, limits).unwrap_err();
                 assert!(e.to_string().contains("one layer (limit 10000)"), "{e}");
             });
         };
         // The parent, the main component, an outer ancestor's modes, a range's text style, a
-        // style's name, a component set, a text's style, a component's set, an outer section,
-        // a set's parent and a component together with its set.
+        // style's name, a component set, a text's style, a component's set, a set's
+        // parent and a component together with its set.
         for root in [
-            "1:1", "1:3", "1:5", "1:8", "1:10", "1:11", "1:14", "1:15", "1:16", "1:19", "1:26",
+            "1:1", "1:3", "1:5", "1:8", "1:10", "1:11", "1:14", "1:15", "1:19", "1:26",
         ] {
             refused(&changes, &[], root);
         }

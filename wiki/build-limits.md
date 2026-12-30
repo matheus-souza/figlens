@@ -2,7 +2,7 @@
 
 Load this when changing what one `rest::build` may convert or copy: `nodes`, `inspect`, `export`, `bundle`, the preview, `compare` and `variables <node>` all go through it. `variables` without a node, and its token export, build no document but share the limits below on the file's variables. Decoding limits and layer depth are in [parsing](parsing.md).
 
-The file stores a style's paints or effects, or a component's layers, once, but a build copies them: into every layer, used text range, used vector region (rendering only) and section around an exported one (`_r.sectionFills`) that links the style (effects: into every layer), and into every instance of the component. The decoded-item limit counts them once, so before #313 and #318 files of 1 to 14 KB took MCP past 10 GB.
+The file stores a style's paints or effects, or a component's layers, once, but a build copies them: into every layer, used text range and used vector region (rendering only) that links the style (effects: into every layer), and into every instance of the component. The decoded-item limit counts them once, so before #313 and #318 files of 1 to 14 KB took MCP past 10 GB.
 
 `rest::Limits` bounds one build:
 
