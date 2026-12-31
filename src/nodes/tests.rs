@@ -775,24 +775,34 @@ fn expression_document(nested: usize) -> Document {
 /// Each expression takes four levels of the value, and the shell around it takes ten.
 #[test]
 fn a_long_prototype_expression_does_not_hide_the_file() {
-    let short = expression_document(1);
-    let message = short.message().unwrap();
-    let expected = json(&Tree::new(&message), "0:3");
-    // 87 is the deepest one that a report of a real design gives, and 93 the deepest accepted.
-    for nested in [13, 14, 87, 93] {
-        let document = expression_document(nested);
-        assert_same(&document, &[]);
-        let message = document.message().unwrap();
-        assert_eq!(json(&Tree::new(&message), "0:3"), expected, "{nested}");
-    }
-    let deep = expression_document(94);
-    for error in [
-        deep.message().err().unwrap().to_string(),
-        deep.lazy_nodes().err().unwrap().to_string(),
-    ] {
-        assert!(
-            error.starts_with("parse budget exceeded: value depth (limit 384)"),
-            "{error}"
-        );
-    }
+    // A debug build on arm64 needs about 1.8 MiB for the deepest one, close to all of a test
+    // thread's 2 MiB, and an overflow aborts the whole test run.
+    std::thread::Builder::new()
+        .stack_size(8 << 20)
+        .spawn(|| {
+            let short = expression_document(1);
+            let message = short.message().unwrap();
+            let expected = json(&Tree::new(&message), "0:3");
+            // 87 is the deepest one that a report of a real design gives, and 93 the deepest
+            // accepted.
+            for nested in [13, 14, 87, 93] {
+                let document = expression_document(nested);
+                assert_same(&document, &[]);
+                let message = document.message().unwrap();
+                assert_eq!(json(&Tree::new(&message), "0:3"), expected, "{nested}");
+            }
+            let deep = expression_document(94);
+            for error in [
+                deep.message().err().unwrap().to_string(),
+                deep.lazy_nodes().err().unwrap().to_string(),
+            ] {
+                assert!(
+                    error.starts_with("parse budget exceeded: value depth (limit 384)"),
+                    "{error}"
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
